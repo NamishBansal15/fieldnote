@@ -131,6 +131,7 @@ dialog{background:#222522;border-color:#3f4541;box-shadow:0 24px 80px #000a}dial
 .figure,.stat{flex-direction:column;gap:3px;padding-left:12px;min-height:0}.figures,.stats{margin-bottom:24px;padding-bottom:18px}.figure span,.stat .label{font-size:13px}.stat .val{font-size:26px}.figure strong{font-size:28px}
 .search input,.filter,.field input,.field select,.field textarea,.note-title,.note-body{font-size:16px}.schedule-chip,.schedule-chip.is-task{font-size:9px}.agenda-view .dash-agenda-time{flex-basis:78px}.dash-section .due,.due{font-size:13px}.twocol{grid-template-columns:repeat(2,minmax(0,1fr))}.twocol input{min-width:0}}
 .panel,.project-summary,.dash-progress,.cal-rail{background:none}.figure span,.stat .label{font-weight:400}.stat.active .label{font-weight:550}
+.gmark{width:18px;height:18px;flex:none}.nav-btn[hidden]{display:none}.google-btn{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -139,8 +140,9 @@ dialog{background:#222522;border-color:#3f4541;box-shadow:0 24px 80px #000a}dial
   <div class="brand"><span class="mark"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <rect width="16" height="20" x="4" y="2" rx="2" /> <path d="M16 2v20" /></svg></span><strong>fieldnote<span>.</span></strong></div>
   <div id="navigation"></div>
   <div class="sidebar-bottom">
+    <button class="nav-btn" id="sync-nav" data-action="google-in" hidden><svg class="gmark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.7 7.2l7.7 6C44.4 38 47 31.8 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg><span class="nl">Sign in to sync</span></button>
     <button class="nav-btn" data-action="settings"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></svg><span class="nl">Settings &amp; backup</span></button>
-    <div class="local" id="storage-status">Saved on this device · v1.9</div>
+    <div class="local" id="storage-status">Saved on this device · v2.0</div>
   </div>
 </aside>
 <main class="workspace" id="main"></main>
@@ -300,7 +302,8 @@ baseJson=JSON.stringify(data)}
 // viewer's own private area of the artifact's database instead: one document per course, project, note, task and event.
 // known: every document as this tab sees it. dirty: changes not yet confirmed (null = delete), mirrored to localStorage.
 const PENDING='fieldnote.hosted.pending.';
-let cloud=typeof window.claude?.use==='function'?{phase:'loading',slow:false,col:null,uid:'',known:new Map(),dirty:new Map(),inflight:new Set(),rejected:new Map(),order:new Map(),tries:0,retryAt:0,since:0,timer:0}:null;
+const newCloud=(more={})=>({phase:'loading',slow:false,col:null,uid:'',known:new Map(),dirty:new Map(),inflight:new Set(),rejected:new Map(),order:new Map(),tries:0,retryAt:0,since:0,timer:0,...more});
+let cloud=typeof window.claude?.use==='function'?newCloud():null;
 let browserOnly=false,downloads=null;
 const ACCOUNT='fieldnote.hosted.account',WELCOME='fieldnote.hosted.welcomed';
 const getFlag=k=>{try{return localStorage.getItem(k)==='1'}catch{return false}},setFlag=k=>{try{localStorage.setItem(k,'1')}catch{}};
@@ -329,11 +332,11 @@ function takePending(){cloud.tab=uid();try{for(let k of Object.keys(localStorage
 function cloudSave(){
  if(cloud.phase!=='ready')return;
  let docs=toDocs(data);for(let [k,v] of docs)if(cloud.known.get(k)!==v)cloud.dirty.set(k,v);for(let k of cloud.known.keys())if(!docs.has(k))cloud.dirty.set(k,null);
- cloud.known=docs;keepPending();if(cloud.dirty.size){cloud.since||=Date.now();clearTimeout(cloud.timer);cloud.timer=setTimeout(flushCloud,Math.max(300,cloud.retryAt-Date.now()));setTimeout(showStatus,10500)}
+ cloud.known=docs;keepPending();if(cloud.dirty.size){cloud.since||=Date.now();clearTimeout(cloud.timer);cloud.timer=setTimeout(flushCloud,Math.max(cloud.google?1500:300,cloud.retryAt-Date.now()));setTimeout(showStatus,10500)}
 }
 function flushCloud(){
  if(!cloud||cloud.phase!=='ready')return;clearTimeout(cloud.timer);if(Date.now()<cloud.retryAt){cloud.timer=setTimeout(flushCloud,cloud.retryAt-Date.now());showStatus();return}
- for(let [k,v] of cloud.dirty){if(cloud.inflight.size>=4)break;if(cloud.inflight.has(k)||cloud.rejected.has(k)&&cloud.rejected.get(k)===v)continue;sendDoc(k,v)}
+ for(let [k,v] of cloud.dirty){if(cloud.inflight.size>=(cloud.google?400:4))break;if(cloud.inflight.has(k)||cloud.rejected.has(k)&&cloud.rejected.get(k)===v)continue;sendDoc(k,v)}
  showStatus()
 }
 async function sendDoc(k,v){
@@ -349,7 +352,7 @@ function cloudSnapshot(snap){
  for(let [k,v] of cloud.dirty)if(v===null)theirs.delete(k);else theirs.set(k,v);
  let changed=theirs.size!==cloud.known.size||[...theirs].some(([k,v])=>cloud.known.get(k)!==v);
  if(first||changed){cloud.known=theirs;if(theirs.has('meta'))data=fromDocs(theirs)}
- if(first){cloud.phase='ready';setFlag(ACCOUNT);render();restoreKept();flushCloud()}else if(changed)redraw()
+ if(first){cloud.phase='ready';setFlag(cloud.google?SIGNED_IN:ACCOUNT);render();restoreKept();flushCloud();if(cloud.google)offerPlanner()}else if(changed)redraw()
 }
 async function startCloud(){
  let late=setTimeout(()=>{if(cloud?.phase==='loading'){cloud.slow=true;render()}},10000);
@@ -370,8 +373,117 @@ async function startCloud(){
 }
 function useBrowserOnly(){cloud=null;browserOnly=true;loadLocal();if(!loadError)save();render();restoreKept()}
 function loadingView(){return cloud.slow?'<div class="empty"><strong>Your planner could not be reached</strong><p>Your saved work has not been changed. Check your connection, then try again.</p><button class="btn primary small" data-action="cloud-retry">Try again</button> <button class="btn small" data-action="cloud-local">Use this browser only</button></div>':'<div class="empty"><strong>Opening your planner…</strong></div>'}
-if(cloud){data=seed();baseJson=JSON.stringify(data)}else loadLocal();
 const sameItem=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// ---- Google sign-in on the website ----
+// Optional sync through Firebase. It reuses the hosted copy's document format and queue (above), stored at
+// planners/<user id>/items. FIREBASE is the project's public web config; access is controlled by the Firestore rules.
+// While it is null, sign-in is hidden and nothing is loaded from Google.
+const FIREBASE=null;
+const FIREBASE_SDK='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
+const googleOn=!!FIREBASE&&!cloud&&/^https?:$/.test(location.protocol);
+const SIGNED_IN='fieldnote.google.signedin',ASKED='fieldnote.google.asked.';
+const clearFlag=k=>{try{localStorage.removeItem(k)}catch{}};
+if(googleOn&&getFlag(SIGNED_IN))cloud=newCloud({google:true});
+let googleLoad=null,signingIn=false,leaving=false;
+function loadGoogle(){return googleLoad??=(async()=>{
+ let [App,Auth,Store]=await Promise.all(['app','auth','firestore'].map(n=>import(FIREBASE_SDK+n+'.js'))),app=App.initializeApp(FIREBASE),auth=Auth.getAuth(app);
+ let db=Store.initializeFirestore(app,{localCache:Store.persistentLocalCache({tabManager:Store.persistentMultipleTabManager()})});
+ await auth.authStateReady();return {Auth,Store,auth,db}
+})().catch(e=>{googleLoad=null;throw e})}
+// Gives a Firestore collection the same shape as the Claude artifact database, including its error names.
+function googleItems({Store,db},id){
+ let col=Store.collection(db,'planners',id,'items'),named=e=>{throw Object.assign(Error(e?.message),{code:String(e?.code??'').replace(/-/g,'_')})};
+ // Changes made together go out as one write. If one item is refused, each is retried alone so the rest still save.
+ let queue=null,commit=list=>{let b=Store.writeBatch(db);for(let [k,v] of list)v===null?b.delete(Store.doc(col,k)):b.set(Store.doc(col,k),v);return b.commit()};
+ let write=(k,v)=>new Promise((done,fail)=>{
+  if(!queue){queue=[];queueMicrotask(()=>{let list=queue;queue=null;commit(list).then(()=>list.forEach(x=>x[2]()),e=>list.forEach(x=>list.length>1&&e?.code==='invalid-argument'?commit([x]).then(x[2],x[3]):x[3](e)))})}
+  queue.push([k,v,done,fail])
+ }).catch(named);
+ return {doc:k=>({set:v=>write(k,v),delete:()=>write(k,null)}),onSnapshot:(next,fail)=>Store.onSnapshot(col,{includeMetadataChanges:true},next,fail)}
+}
+function openAccount(g,user){
+ data=seed();cloud=newCloud({google:true,uid:user.uid,email:user.email||'your Google account',col:googleItems(g,user.uid)});let mine=cloud;takePending();render();
+ setTimeout(()=>{if(cloud===mine&&mine.phase==='loading'){mine.slow=true;render()}},10000);
+ let listen=()=>{if(cloud===mine)mine.col.onSnapshot(snap=>{if(cloud===mine)cloudSnapshot(snap)},()=>{if(cloud===mine&&mine.phase==='loading'){mine.slow=true;render()}setTimeout(listen,30000)})};listen();
+ g.auth.onAuthStateChanged(u=>{if(cloud===mine&&!leaving&&u?.uid!==user.uid)leaveAccount(g)})
+}
+// Reopening the site while signed in.
+async function resumeGoogle(){
+ let mine=cloud,late=setTimeout(()=>{if(cloud===mine){mine.slow=true;render()}},10000);
+ try{let g=await loadGoogle();if(cloud!==mine)return;if(g.auth.currentUser)openAccount(g,g.auth.currentUser);else{clearFlag(SIGNED_IN);useThisBrowser()}}catch{if(cloud===mine){mine.slow=true;render()}}
+ clearTimeout(late)
+}
+function useThisBrowser(){cloud=null;loadLocal();if(!loadError)save();render()}
+async function googleSignIn(){
+ if(signingIn||cloud)return;signingIn=true;$('#sidebar').classList.remove('open');
+ try{
+  let g=await loadGoogle(),user=g.auth.currentUser,popup=()=>{let p=new g.Auth.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});return g.Auth.signInWithPopup(g.auth,p).then(r=>r.user)};
+  if(!user)try{user=await popup()}catch(e){if(e?.code!=='auth/popup-blocked')throw e;if(!await ask('Your browser blocked the Google sign-in window. Try opening it again?','Continue'))return;user=await popup()}
+  if($('#dialog').open)$('#dialog').close();openAccount(g,user)
+ }catch(e){if(!['auth/popup-closed-by-user','auth/cancelled-popup-request','auth/user-cancelled'].includes(e?.code))tell(e?.code==='auth/popup-blocked'?'The Google sign-in window was blocked. Allow pop-ups for this site, then try again.':'Google sign-in did not work. Check your connection, then try again. Your planner has not been changed.')}
+ finally{signingIn=false}
+}
+async function googleSignOut(){
+ let mine=cloud;if(!mine?.google||leaving)return;flushCloud();for(let i=0;i<20&&mine.dirty.size;i++)await new Promise(r=>setTimeout(r,150));
+ if(!await ask(mine.dirty.size?'Some changes have not reached your account yet. They will be kept in this browser and sent the next time you sign in here. Sign out anyway?':'Sign out on this browser? Your account’s planner stays safe online, and this browser goes back to its own planner.','Sign out')||cloud!==mine)return;
+ let g=await loadGoogle();leaving=true;try{await g.Auth.signOut(g.auth)}catch{leaving=false;tell('Could not sign out. Please try again.');return}
+ leaveAccount(g)
+}
+// Removes the account's cached copy from this browser, then starts again with the browser's own planner.
+async function leaveAccount(g){
+ leaving=true;clearFlag(SIGNED_IN);let wait=new Promise(r=>setTimeout(r,3000));
+ try{await Promise.race([g.Store.terminate(g.db).then(()=>g.Store.clearIndexedDbPersistence(g.db)),wait])}catch{}
+ location.reload()
+}
+// Another tab signed in or out: follow it, once any open form is finished.
+function followSignIn(){
+ let on=getFlag(SIGNED_IN);if(!googleOn||leaving||signingIn||on===!!cloud?.google)return;
+ let d=$('#dialog');if(d.open)d.addEventListener('close',()=>setTimeout(followSignIn),{once:true});else location.reload()
+}
+const sameName=(a,b)=>a.name.trim().toLowerCase()===b.name.trim().toLowerCase();
+// Adds this browser's planner to the account's. The account's version wins where both have the same item.
+// base is this browser's planner as it was last added, so items since deleted from the account are not brought back.
+function addPlanner(mine,theirs,base){
+ mine=normalize(JSON.parse(JSON.stringify(mine)));let out=normalize(JSON.parse(JSON.stringify(theirs))),kept=0,starter=seed();
+ let index=list=>new Map((list??[]).map(x=>[x.id,x]));
+ let addList=(from,to,old,first)=>{let have=index(to),was=index(old),fresh=[];for(let x of from){let t=have.get(x.id),b=was.get(x.id);if(t){if(!sameItem(x,t)&&!(b&&sameItem(x,b)))kept++}else if(!b||!sameItem(x,b))fresh.push(x)}first?to.unshift(...fresh):to.push(...fresh)};
+ for(let [list,ref] of [['courses','course'],['projects','project']]){
+  let was=index(base?.[list]),used=new Set(mine.tasks.map(t=>t[ref]));
+  mine[list]=mine[list].filter(x=>{
+   let match=out[list].find(y=>y.id===x.id&&(sameName(x,y)||was.has(x.id)))??out[list].find(y=>sameName(x,y)),old=x.id;
+   if(match)x.id=match.id;
+   else{
+    let blank=!used.has(old)&&!x.description&&!x.notes?.length;
+    if(blank&&(was.has(old)||starter[list].some(s=>sameName(s,x))))return false;
+    if(out[list].some(y=>y.id===x.id))x.id=uid();
+    out[list].push({...x,...(x.notes?{notes:[]}:{})})
+   }
+   if(x.id!==old)mine.tasks.forEach(t=>{if(t[ref]===old)t[ref]=x.id});
+   if(x.notes)addList(x.notes,out[list].find(y=>y.id===x.id).notes,was.get(old)?.notes,true);
+   return true
+  })
+ }
+ addList(mine.tasks,out.tasks,base?.tasks);addList(mine.events,out.events,base?.events);
+ return {mine,out:normalize(out),kept}
+}
+// First sign-in here: offer to add the planner this browser already had. It stays in this browser either way.
+function offerPlanner(){
+ let raw,mine,past=null,key=ASKED+cloud.uid;try{raw=localStorage.getItem(STORAGE);mine=normalize(JSON.parse(raw))}catch{return}
+ try{past=JSON.parse(localStorage.getItem(key))}catch{}
+ if(sameItem(mine,seed())||past?.raw===raw)return;
+ let notes=mine.projects.reduce((n,p)=>n+p.notes.length,0),parts=[[mine.tasks.length,'task'],[mine.events.length,'event'],[notes,'note']].filter(([n])=>n).map(([n,w])=>n+' '+w+(n===1?'':'s')),what=parts.length>1?parts.slice(0,-1).join(', ')+' and '+parts.at(-1):parts[0]??'its own courses and projects';
+ let remember=(raw,added)=>{try{localStorage.setItem(key,JSON.stringify({raw,base:added?raw:past?.base??null}))}catch{}},answered=false;
+ openForm=null;openDialog('Bring this planner with you?','<div class="dialog-form"><p style="margin:0;line-height:1.5">This browser already has a planner with '+what+'. Add it to your account, or leave it here and open your account’s planner. Nothing is deleted either way.</p><div class="dialog-actions"><button type="button" class="btn ghost" data-action="close-dialog">Leave it here</button><button type="button" class="btn primary" data-action="add-planner">Add to my account</button></div></div>');
+ let d=$('#dialog');d.addEventListener('close',()=>{if(!answered)remember(raw,false)},{once:true});
+ d.querySelector('[data-action="add-planner"]').onclick=()=>{
+  answered=true;let base=null;try{base=past?.base?normalize(JSON.parse(past.base)):null}catch{}
+  if(cloud.known.has('meta')){let result=addPlanner(mine,data,base);data=result.out;raw=JSON.stringify(result.mine);try{localStorage.setItem(STORAGE,raw)}catch{}if(result.kept)tell((result.kept===1?'1 item was':result.kept+' items were')+' already in your account with different details. Your account’s version was kept, and the other is still in this browser’s own planner.')}else data=mine;
+  remember(raw,true);save();d.close();render();toast('Added to your account')
+ }
+}
+const googleMark='<svg class="gmark" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.7 1.2 9.2 3.6l6.9-6.9C35.9 2.4 30.5 0 24 0 14.6 0 6.5 5.4 2.6 13.2l8 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M47 24.6c0-1.6-.2-3.1-.4-4.6H24v9h12.9c-.6 3-2.2 5.5-4.7 7.2l7.7 6C44.4 38 47 31.8 47 24.6z"/><path fill="#FBBC05" d="M10.5 28.6a14.5 14.5 0 0 1 0-9.2l-8-6.2a24 24 0 0 0 0 21.6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.2 1.5-4.9 2.3-8.2 2.3-6.3 0-11.6-4.2-13.5-9.9l-8 6.2C6.5 42.6 14.6 48 24 48z"/></svg>';
+function syncCard(){return !googleOn?'':'<div class="panel settings-card"><div><h3>Sync across devices</h3><p>'+(cloud?'Signed in as '+esc(cloud.email)+'. Changes appear on every device where you sign in.</p></div><button class="btn" data-action="google-out">Sign out</button></div>':'Sign in with Google to see the same planner on your phone and laptop. Without signing in, it stays in this browser only.</p></div><button class="btn google-btn" data-action="google-in">'+googleMark+'Sign in with Google</button></div>')}
+if(cloud){data=seed();baseJson=JSON.stringify(data)}else loadLocal();
 function mergeById(base,mine,theirs,{mineFirst=false,mergeItem}={}){
  let index=list=>new Map(list.map(x=>[x.id,x])),B=index(base),M=index(mine),T=index(theirs),added=mine.filter(x=>!T.has(x.id)).map(x=>x.id),ids=mineFirst?[...added,...T.keys()]:[...T.keys(),...added],out=[];
  for(let id of ids){let b=B.get(id),m=M.get(id),t=T.get(id);
@@ -393,11 +505,11 @@ let toastTimer;
 const $=s=>document.querySelector(s);
 function toast(msg){let t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200)}
 function save(replace=false){if(cloud){cloudSave();showStatus();return !cloud.rejected.size}try{if(!replace)pullChanges();if(saveBlocked)throw Error('Unreadable data could not be copied');let raw=JSON.stringify(data);localStorage.setItem(STORAGE,raw);lastRaw=baseJson=raw;storageError=false}catch(e){storageError=true}showStatus();return !storageError}
-function statusText(){if(!cloud)return storageError?'Storage unavailable · export a backup':browserOnly?'Saved in this browser only · v1.9':'Saved on this device · v1.9';if(cloud.phase==='loading')return 'Opening your planner…';if(cloud.rejected.size)return 'Some changes not saved · export a backup';if(!cloud.dirty.size)return 'Saved to your account · v1.9';return cloud.tries>1||Date.now()-cloud.since>10000?'Offline · changes kept in this browser':'Saving…'}
-function showStatus(){let el=$('#storage-status'),text=statusText();if(el&&el.textContent!==text)el.textContent=text}
+function statusText(){if(!cloud)return storageError?'Storage unavailable · export a backup':browserOnly?'Saved in this browser only · v2.0':'Saved on this device · v2.0';if(cloud.phase==='loading')return 'Opening your planner…';if(cloud.rejected.size)return 'Some changes not saved · export a backup';if(!cloud.dirty.size)return (cloud.google?'Synced to account':'Saved to your account')+' · v2.0';return cloud.tries>1||Date.now()-cloud.since>10000?'Offline · changes kept in this browser':'Saving…'}
+function showStatus(){$('#sync-nav').hidden=!googleOn||!!cloud;let el=$('#storage-status'),text=statusText();if(el&&el.textContent!==text)el.textContent=text}
 if(!cloud&&!loadError)save();
 // In-page replacements for confirm() and alert(), which a hosted page cannot use.
-function ask(message,label='Delete'){return new Promise(done=>{let d=$('#confirm-dialog'),answer=false;if(d.open)d.close();d.innerHTML='<div class="dialog-form" style="padding-top:22px"><p id="confirm-text" style="margin:0;line-height:1.5">'+esc(message)+'</p><div class="dialog-actions">'+(label?'<button type="button" class="btn ghost" data-answer="no">Cancel</button>':'')+'<button type="button" class="btn '+(label&&label!=='Replace'?'danger':'primary')+'" data-answer="yes">'+esc(label||'OK')+'</button></div></div>';d.onclick=e=>{let b=e.target.closest('[data-answer]');if(b){answer=b.dataset.answer==='yes';d.close()}};d.onclose=()=>done(answer);d.showModal()})}
+function ask(message,label='Delete'){return new Promise(done=>{let d=$('#confirm-dialog'),answer=false;if(d.open)d.close();d.innerHTML='<div class="dialog-form" style="padding-top:22px"><p id="confirm-text" style="margin:0;line-height:1.5">'+esc(message)+'</p><div class="dialog-actions">'+(label?'<button type="button" class="btn ghost" data-answer="no">Cancel</button>':'')+'<button type="button" class="btn '+(label&&!['Replace','Continue','Sign out'].includes(label)?'danger':'primary')+'" data-answer="yes">'+esc(label||'OK')+'</button></div></div>';d.onclick=e=>{let b=e.target.closest('[data-answer]');if(b){answer=b.dataset.answer==='yes';d.close()}};d.onclose=()=>done(answer);d.showModal()})}
 const tell=message=>ask(message,'');
 const courseFor=id=>data.courses.find(c=>c.id===id);
 const projectFor=id=>data.projects.find(p=>p.id===id);
@@ -443,14 +555,14 @@ const icsEscape=s=>String(s??'').replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').r
 function icsDate(s){return s.replace(/-/g,'')}
 function icsTimestamp(d){return d.toISOString().replace(/[-:]|\.\d{3}/g,'')}
 function icsFold(line){let output='',part='',size=0;for(let char of line){let len=new TextEncoder().encode(char).length;if(size+len>75){output+=part+'\r\n';part=' ';size=1}part+=char;size+=len}return output+part}
-function makeICS(){let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fieldnote//Planner 1.9//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'],now=icsTimestamp(new Date());
+function makeICS(){let lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Fieldnote//Planner 2.0//EN','CALSCALE:GREGORIAN','METHOD:PUBLISH'],now=icsTimestamp(new Date());
  for(let t of data.tasks.filter(t=>isDate(t.due)&&!t.done)){let i=taskCalendarItem(t);lines.push('BEGIN:VEVENT','UID:'+icsEscape('task-'+t.id+'@fieldnote.local'),'DTSTAMP:'+now,'SUMMARY:'+icsEscape('Due: '+t.title),'DESCRIPTION:'+icsEscape(i.label+(i.notes?'\n'+i.notes:'')),'DTSTART;VALUE=DATE:'+icsDate(t.due),'DTEND;VALUE=DATE:'+icsDate(shift(t.due,1)),'END:VEVENT')}
  for(let raw of data.events){let e=eventShape(raw),repeat=e.repeat!=='none',floating=(d,t)=>icsDate(d)+'T'+t.replace(':','')+'00';lines.push('BEGIN:VEVENT','UID:'+icsEscape('event-'+e.id+'@fieldnote.local'),'DTSTAMP:'+now,'SUMMARY:'+icsEscape(e.title),'DESCRIPTION:'+icsEscape(EVENT_CATEGORIES[e.category].label+(e.notes?'\n'+e.notes:'')));if(e.location)lines.push('LOCATION:'+icsEscape(e.location));
  if(e.start){let start=e.date+'T'+e.start+':00',end=e.endDate+'T'+e.end+':00';lines.push('DTSTART:'+(repeat?floating(e.date,e.start):icsTimestamp(new Date(start))),'DTEND:'+(repeat?floating(e.endDate,e.end):icsTimestamp(new Date(end))))}else lines.push('DTSTART;VALUE=DATE:'+icsDate(e.date),'DTEND;VALUE=DATE:'+icsDate(shift(e.endDate,1)));
  if(repeat){let freq=e.repeat==='weekdays'?'WEEKLY;BYDAY=MO,TU,WE,TH,FR':e.repeat.toUpperCase(),until=e.repeatUntil?';UNTIL='+(e.start?floating(e.repeatUntil,e.start):icsDate(e.repeatUntil)):'';lines.push('RRULE:FREQ='+freq+until);if(e.skipDates.length)lines.push((e.start?'EXDATE:':'EXDATE;VALUE=DATE:')+e.skipDates.map(d=>e.start?floating(d,e.start):icsDate(d)).join(','))}lines.push('END:VEVENT')}
  lines.push('END:VCALENDAR');return lines.map(icsFold).join('\r\n')+'\r\n'}
 async function saveFile(filename,text,type,done){
- if(!cloud&&!browserOnly){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);toast(done);return}
+ if((!cloud||cloud.google)&&!browserOnly){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500);toast(done);return}
  if(!downloads){textDialog(filename,text);return}
  try{await downloads.save({filename,data:text});toast(done)}catch(e){toast(e?.code==='declined'?'Download cancelled':e?.code==='rate_limited'?'Please wait a moment, then try again':'The file could not be saved here')}
 }
@@ -462,7 +574,7 @@ async function restoreBackup(text){
  catch(err){tell('Could not import: '+err.message)}
 }
 function exportCalendar(){saveFile('Fieldnote-calendar-'+today()+'.ics',makeICS(),'text/calendar;charset=utf-8','Calendar exported')}
-function settingsView(){return header('Settings & backup','')+warning()+'<div class="heading"><div><h1>Settings &amp; backup</h1></div></div><div class="panel settings-card"><div><h3>Export your data</h3><p>Download all school, project and general tasks, courses, calendar events and notes as a JSON backup.</p></div><button class="btn primary" data-action="export">Export backup</button></div><div class="panel settings-card"><div><h3>Import a backup</h3><p>Restore your planner on this device or after updating the app. This replaces current data.</p></div>'+(browserOnly?'<div class="settings-buttons"><button class="btn" data-action="paste-backup">Paste backup</button><button class="btn" data-action="import">Import file</button></div>':'<button class="btn" data-action="import">Import backup</button>')+'</div>'+(recoveryKeys().length?'<div class="panel settings-card"><div><h3>Recovered data</h3><p>Fieldnote could not read an earlier save, so it kept an untouched copy. Download it before removing it.</p></div><div class="settings-buttons"><button class="btn" data-action="download-recovery">Download copy</button><button class="btn danger" data-action="remove-recovery">Remove</button></div></div>':'')+'<div class="panel settings-card"><div><h3>Calendar export</h3><p>Download your open task deadlines and calendar events for import into Google Calendar or Apple Calendar. This is not live sync.</p></div><button class="btn" data-action="export-calendar">Export .ics</button></div><div class="panel settings-card"><div><h3>Manage your setup</h3><p>Rename, add or remove courses and projects.</p></div><div class="settings-buttons"><button class="btn small" data-action="courses">Courses</button><button class="btn small" data-action="projects">Projects</button></div></div><div class="help"><strong>Fieldnote v1.9</strong><br>'+(cloud?'This planner is saved privately to your Claude account, so it opens with the same data on any device where you are signed in. People you share the page with cannot see your planner. They get their own, saved in their own browser. Export backups regularly. The same app also works offline as a file, and either copy can import the other\'s backup.':browserOnly?'This is your own planner. Nobody else can see what you add, including the person who shared the page. It is stored in this browser on this device, so it will not appear on your other devices, and clearing your browser data or using private browsing can erase it. Export a backup regularly.':'This offline planner runs entirely inside this file. Data is stored in your browser on this device; it is not sent to a server. Some browsers store local files separately by file location, and private browsing may discard changes. Export backups regularly, especially before moving, renaming or updating this file. A newer version can import your backup.')+'</div>'}
+function settingsView(){return header('Settings & backup','')+warning()+'<div class="heading"><div><h1>Settings &amp; backup</h1></div></div>'+syncCard()+'<div class="panel settings-card"><div><h3>Export your data</h3><p>Download all school, project and general tasks, courses, calendar events and notes as a JSON backup.</p></div><button class="btn primary" data-action="export">Export backup</button></div><div class="panel settings-card"><div><h3>Import a backup</h3><p>Restore your planner on this device or after updating the app. This replaces current data.</p></div>'+(browserOnly?'<div class="settings-buttons"><button class="btn" data-action="paste-backup">Paste backup</button><button class="btn" data-action="import">Import file</button></div>':'<button class="btn" data-action="import">Import backup</button>')+'</div>'+(recoveryKeys().length?'<div class="panel settings-card"><div><h3>Recovered data</h3><p>Fieldnote could not read an earlier save, so it kept an untouched copy. Download it before removing it.</p></div><div class="settings-buttons"><button class="btn" data-action="download-recovery">Download copy</button><button class="btn danger" data-action="remove-recovery">Remove</button></div></div>':'')+'<div class="panel settings-card"><div><h3>Calendar export</h3><p>Download your open task deadlines and calendar events for import into Google Calendar or Apple Calendar. This is not live sync.</p></div><button class="btn" data-action="export-calendar">Export .ics</button></div><div class="panel settings-card"><div><h3>Manage your setup</h3><p>Rename, add or remove courses and projects.</p></div><div class="settings-buttons"><button class="btn small" data-action="courses">Courses</button><button class="btn small" data-action="projects">Projects</button></div></div><div class="help"><strong>Fieldnote v2.0</strong><br>'+(cloud?.google?'This planner is saved to your Google sign-in through Firebase, so it opens with the same data wherever you sign in. Other people who use this site cannot see it, but whoever runs the site’s Firebase project can. Export backups regularly.':cloud?'This planner is saved privately to your Claude account, so it opens with the same data on any device where you are signed in. People you share the page with cannot see your planner. They get their own, saved in their own browser. Export backups regularly. The same app also works offline as a file, and either copy can import the other\'s backup.':browserOnly?'This is your own planner. Nobody else can see what you add, including the person who shared the page. It is stored in this browser on this device, so it will not appear on your other devices, and clearing your browser data or using private browsing can erase it. Export a backup regularly.':googleOn?'You are not signed in, so this planner is stored in this browser on this device only. Clearing your browser data or using private browsing can erase it. Export backups regularly.':'This offline planner runs entirely inside this file. Data is stored in your browser on this device; it is not sent to a server. Some browsers store local files separately by file location, and private browsing may discard changes. Export backups regularly, especially before moving, renaming or updating this file. A newer version can import your backup.')+'</div>'}
 function render(){if(cloud?.phase==='loading'){$('#navigation').innerHTML='';$('#main').innerHTML=loadingView();showStatus();return}let oldScroll=$('.schedule-scroll')?.scrollTop??420;nav();$('#main').classList.toggle('calendar-workspace',state.view==='calendar');let views={dashboard:dashboardView,school:schoolView,courses:coursesView,projects:projectsView,project:projectView,calendar:calendarView,settings:settingsView};$('#main').innerHTML=views[state.view]();if(state.view==='calendar'){let sc=$('.schedule-scroll');if(sc)sc.scrollTop=oldScroll}document.title=(state.view==='project'?projectFor(state.project)?.name??'Projects':{dashboard:'Dashboard',school:'School planner',courses:'Courses',projects:'Projects',calendar:'Calendar',settings:'Settings'}[state.view])+' · Fieldnote';showStatus()}
 function changeView(view,opts={}){state={view,project:'',course:'',filter:'open',focus:'all',query:'',calMonth:today().slice(0,7),calDay:today(),...opts};$('#sidebar').classList.remove('open');render();window.scrollTo(0,0)}
 function refreshTasks(){let results=$('#task-results');if(results)results.innerHTML=taskRows(filteredTasks());nav()}
@@ -480,7 +592,7 @@ document.addEventListener('click',e=>{
  let prior=lastCellClick;lastCellClick=null;if(prior&&state.view==='calendar'&&calendarPreferences.mode==='month'&&!$('#dialog').open&&e.timeStamp-prior.time<450&&Math.hypot(e.clientX-prior.x,e.clientY-prior.y)<6){eventDialog(undefined,{date:prior.date});return}
  let b=e.target.closest('[data-action]');if(suppressCalendarSlotClick&&b?.dataset.action==='calendar-slot'){suppressCalendarSlotClick=false;return;}if(!b)return;let action=b.dataset.action,id=b.dataset.id;switch(action){
  case'menu':$('#sidebar').classList.toggle('open');break;case'dashboard':changeView('dashboard');break;case'school':changeView('school');break;case'focus':changeView('school',{focus:id});break;case'courses':changeView('courses');break;case'course':changeView('school',{course:id});break;case'clear-course':state.course='';render();break;case'projects':changeView('projects');break;case'project':changeView('project',{project:id});break;case'settings':changeView('settings');break;case'calendar':changeView('calendar');break;case'calendar-prev':calendarMove(-1);break;case'calendar-next':calendarMove(1);break;case'mini-prev':calendarSelect(monthShift(state.calDay,-1));break;case'mini-next':calendarSelect(monthShift(state.calDay,1));break;case'calendar-mode':if(['day','week','month','agenda'].includes(id)){calendarPreferences.mode=id;saveCalendarPrefs();render()}break;case'calendar-today':state.calDay=today();state.calMonth=today().slice(0,7);render();break;case'calendar-day':if(b.classList.contains('month-cell'))lastCellClick={date:id,time:e.timeStamp,x:e.clientX,y:e.clientY};calendarSelect(id);break;case'calendar-open-day':calendarSelect(id,'day');break;case'calendar-create-day':eventDialog(undefined,{date:id});break;case'calendar-slot':eventDialog(undefined,{date:id,minute:Number(b.dataset.minute)});break;case'new-event':eventDialog();break;case'edit-event':eventDialog(id,{occurrence:b.dataset.occurrence});break;case'skip-event':{let occ=b.dataset.occurrence;if(isDate(occ))ask('Skip this occurrence?','Skip').then(ok=>{let evt=data.events.find(e=>e.id===id);if(!ok||!evt)return;evt.skipDates=[...new Set([...(evt.skipDates||[]),occ])];save();$('#dialog').close();render();toast('Occurrence skipped')})}break;case'delete-event':ask('Delete this event?').then(ok=>{if(!ok)return;data.events=data.events.filter(e=>e.id!==id);save();$('#dialog').close();render();toast('Event deleted')});break;case'export-calendar':exportCalendar();break;case'filter':state.filter=id;render();break;
- case'toggle-search':state.searchOpen=!state.searchOpen;if(!state.searchOpen)state.query='';render();if(state.searchOpen)$('#task-search')?.focus();break;case'cloud-retry':location.reload();break;case'cloud-local':useBrowserOnly();break;case'welcome-done':setFlag(WELCOME);b.closest('.warning').remove();break;case'copy-text':copyText();break;case'paste-backup':pasteDialog();break;case'new-task':taskDialog();break;case'edit-task':taskDialog(id);break;case'new-course':itemDialog('course');break;case'edit-course':itemDialog('course',id);break;case'new-project':side.classList.remove('open');itemDialog('project');break;case'edit-project':itemDialog('project',id);break;case'close-dialog':$('#dialog').close();break;
+ case'toggle-search':state.searchOpen=!state.searchOpen;if(!state.searchOpen)state.query='';render();if(state.searchOpen)$('#task-search')?.focus();break;case'cloud-retry':location.reload();break;case'cloud-local':cloud?.google?useThisBrowser():useBrowserOnly();break;case'google-in':googleSignIn();break;case'google-out':googleSignOut();break;case'welcome-done':setFlag(WELCOME);b.closest('.warning').remove();break;case'copy-text':copyText();break;case'paste-backup':pasteDialog();break;case'new-task':taskDialog();break;case'edit-task':taskDialog(id);break;case'new-course':itemDialog('course');break;case'edit-course':itemDialog('course',id);break;case'new-project':side.classList.remove('open');itemDialog('project');break;case'edit-project':itemDialog('project',id);break;case'close-dialog':$('#dialog').close();break;
  case'color':selectedColor=id;document.querySelectorAll('.swatch').forEach(s=>{s.classList.toggle('selected',s.dataset.id===id);s.setAttribute('aria-pressed',s.dataset.id===id)});break;
  case'delete-task':ask('Delete this task?').then(ok=>{if(!ok)return;data.tasks=data.tasks.filter(t=>t.id!==id);save();$('#dialog').close();render();toast('Task deleted')});break;
  case'delete-course':ask('Delete this course? Its tasks will be kept as uncategorized.').then(ok=>{if(!ok)return;data.courses=data.courses.filter(c=>c.id!==id);data.tasks.forEach(t=>{if(t.course===id)t.course=''});save();$('#dialog').close();changeView('courses');toast('Course deleted')});break;
@@ -551,7 +663,7 @@ let blockSelection=null;
  }
  setInterval(syncClock,30000);
  window.addEventListener('focus',syncClock);
- window.addEventListener('storage',e=>{if(e.key===STORAGE||e.key===null)syncTabs()});
+ window.addEventListener('storage',e=>{if(e.key===STORAGE||e.key===null)syncTabs();if(e.key===SIGNED_IN||e.key===null)followSignIn()});
  window.addEventListener('focus',syncTabs);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)flushCloud();else{syncTabs();syncClock()}});
  window.addEventListener('pagehide',flushCloud);
@@ -565,7 +677,8 @@ let blockSelection=null;
   if(form.kind==='item')[...f.querySelectorAll('.swatch')].find(x=>x.dataset.id===form.color)?.click();
   if(form.kind==='event')for(let id of ['#event-all-day','#event-repeat'])$(id).dispatchEvent(new Event('change',{bubbles:true}));
  }
- if(cloud){let hot=window.claude?.hot;hot?.snapshot?.(keepView);if(hot?.ready)hot.ready(d=>{kept=d;restoreKept()});else kept=hot?.data??null;startCloud()}
+ if(cloud?.google)resumeGoogle();
+ else if(cloud){let hot=window.claude?.hot;hot?.snapshot?.(keepView);if(hot?.ready)hot.ready(d=>{kept=d;restoreKept()});else kept=hot?.data??null;startCloud()}
  render();
 </script>
 </body>

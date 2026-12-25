@@ -378,7 +378,7 @@ const sameItem=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 // Optional sync through Firebase. It reuses the hosted copy's document format and queue (above), stored at
 // planners/<user id>/items. FIREBASE is the project's public web config; access is controlled by the Firestore rules.
 // While it is null, sign-in is hidden and nothing is loaded from Google.
-const FIREBASE=null;
+const FIREBASE={apiKey:'AIzaSyBFgwJ5wTMxRPA4r2If5ki21LDuJQcUpj0',authDomain:'fieldnote-9a10b.firebaseapp.com',projectId:'fieldnote-9a10b',storageBucket:'fieldnote-9a10b.firebasestorage.app',messagingSenderId:'326072025553',appId:'1:326072025553:web:30d09ebf116989c2ada0f0'};
 const FIREBASE_SDK='https://www.gstatic.com/firebasejs/13.5.1/firebase-';
 const googleOn=!!FIREBASE&&!cloud&&/^https?:$/.test(location.protocol);
 const SIGNED_IN='fieldnote.google.signedin',ASKED='fieldnote.google.asked.';
